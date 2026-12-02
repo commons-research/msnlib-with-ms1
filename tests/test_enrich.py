@@ -6,6 +6,7 @@ import struct
 import zipfile
 from typing import TYPE_CHECKING
 
+import click
 from click.testing import CliRunner, Result
 
 from msnlib_with_ms1.cli import main
@@ -158,8 +159,8 @@ def _setup(data_dir: Path, library: str = LIBRARY, name: str = f"{STEM}.mgf") ->
     _zip(data_dir / "mzml" / "otavapep_negative.zip", {"neg/run_a.mzML": RAW_SCANS})
 
 
-def _run(data_dir: Path) -> Result:
-    return CliRunner().invoke(main, ["enrich", "--data-dir", str(data_dir)])
+def _run(data_dir: Path, *options: str) -> Result:
+    return CliRunner().invoke(main, ["enrich", "--data-dir", str(data_dir), *options])
 
 
 def test_writes_enriched_library_file_and_run_report(tmp_path: Path) -> None:

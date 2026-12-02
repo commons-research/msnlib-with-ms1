@@ -65,10 +65,18 @@ def download(
 
 @main.command()
 @data_dir_option
-def enrich(data_dir: Path) -> None:
+@click.option(
+    "--jobs",
+    type=click.IntRange(min=1),
+    default=1,
+    show_default=True,
+    help="Worker processes, each taking one MSnLib library file at a time; "
+    "1 runs in-process.",
+)
+def enrich(data_dir: Path, jobs: int) -> None:
     """Write the Enriched library files and the run report into output/."""
     try:
-        counts = _enrich.enrich(data_dir)
+        counts = _enrich.enrich(data_dir, jobs)
     except _enrich.EnrichError as error:
         raise click.ClickException(str(error)) from error
     report = {

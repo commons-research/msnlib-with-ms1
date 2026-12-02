@@ -5,8 +5,11 @@ import os
 import re
 import tempfile
 import zipfile
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import cache
+from itertools import repeat
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -16,7 +19,7 @@ from psims.controlled_vocabulary.vendor import _use_vendored_psims_obo
 from pyteomics import mzml
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping
 
     import numpy.typing as npt
 
@@ -334,10 +337,12 @@ def _enrich_file(
     return FileCounts(len(spectra), with_ms1, len(spectra) - with_ms1)
 
 
-def enrich(data_dir: Path) -> dict[str, FileCounts]:
+def enrich(data_dir: Path, jobs: int) -> dict[str, FileCounts]:
     """Write every Enriched library file into data_dir/output.
 
-    Returns the counts per Enriched library file name, for the run report.
+    Processes the MSnLib library files in ``jobs`` worker processes, one file per
+    task, or in this process if ``jobs`` is 1. Returns the counts per Enriched
+    library file name, in MSnLib library file order, for the run report.
     """
     library_files = sorted((data_dir / "libraries").glob("*_ms2.mgf"))
     if not library_files:
@@ -346,8 +351,17 @@ def enrich(data_dir: Path) -> dict[str, FileCounts]:
     archives = _index_archives(data_dir / "mzml")
     output_dir = data_dir / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
-    counts = {}
-    for path in library_files:
-        output = output_dir / f"{path.stem}_with_ms1.mgf"
-        counts[output.name] = _enrich_file(path, archives, output)
-    return counts
+    outputs = [output_dir / f"{path.stem}_with_ms1.mgf" for path in library_files]
+    with ExitStack() as stack:
+        # Both maps yield in MSnLib library file order and raise the first failure
+        # in that order; the pool still finishes the files its workers had taken.
+        map_files: Callable[..., Iterator[FileCounts]] = (
+            map
+            if jobs == 1
+            else stack.enter_context(ProcessPoolExecutor(max_workers=jobs)).map
+        )
+        counts = list(map_files(_enrich_file, library_files, repeat(archives), outputs))
+    return {
+        output.name: file_counts
+        for output, file_counts in zip(outputs, counts, strict=True)
+    }
