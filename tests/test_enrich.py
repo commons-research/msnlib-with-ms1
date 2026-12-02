@@ -313,3 +313,51 @@ def test_2025_schema_fails_on_source_scan_usi_naming_two_raw_files(
         f"{STEM_2025}.mgf Library spectrum 1: SOURCE_SCAN_USI names 2 Raw files"
         in result.output
     )
+
+
+def _outputs(data_dir: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in (data_dir / "output").iterdir()}
+
+
+def test_parallel_output_is_identical_to_serial(tmp_path: Path) -> None:
+    serial, parallel = tmp_path / "serial", tmp_path / "parallel"
+    for data_dir in (serial, parallel):
+        _setup(data_dir)
+        _setup(
+            data_dir, _entry_2025("1", "3-4,6", _usi("run_a", 3)), f"{STEM_2025}.mgf"
+        )
+    assert _run(serial, "--jobs", "1").exit_code == 0
+
+    result = _run(parallel, "--jobs", "2")
+
+    assert result.exit_code == 0, result.output
+    assert sorted(_outputs(serial)) == [
+        f"{STEM}_with_ms1.mgf",
+        f"{STEM_2025}_with_ms1.mgf",
+        "run_report.json",
+    ]
+    assert _outputs(parallel) == _outputs(serial)
+
+
+def test_parallel_fails_with_the_failing_workers_error(tmp_path: Path) -> None:
+    _setup(tmp_path)
+    _setup(tmp_path, _entry_2025("1", "3", _usi("x", 3)), f"{STEM_2025}.mgf")
+
+    result = _run(tmp_path, "--jobs", "2")
+
+    assert result.exit_code == 1
+    assert (
+        f"{STEM_2025}.mgf Library spectrum 1: Raw file 'x' is in no archive"
+        in result.output
+    )
+    assert not (tmp_path / "output" / "run_report.json").exists()
+
+
+def test_rejects_jobs_below_one(tmp_path: Path) -> None:
+    _setup(tmp_path)
+
+    result = _run(tmp_path, "--jobs", "0")
+
+    assert result.exit_code == click.UsageError.exit_code
+    assert "Invalid value for '--jobs'" in result.output
+    assert not (tmp_path / "output").exists()
