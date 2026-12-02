@@ -12,6 +12,7 @@ dependencies = [
     "downloaders>=1.0.22",
     "lxml>=6.2.1",
     "numpy>=2.5.5",
+    "psims>=1.4.0,<1.5",
     "pyteomics>=5.0.2",
     "requests>=2.34.2",
 ]
