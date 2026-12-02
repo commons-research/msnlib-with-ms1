@@ -15,8 +15,8 @@ from msnlib_with_ms1.download import (
     LIBRARY_RECORD_ID,
     RAW_DATA_RECORD_ID,
     RecordFile,
-    library_name,
-    select,
+    msnlib_library_files,
+    raw_file_archives,
 )
 
 if TYPE_CHECKING:
@@ -58,10 +58,17 @@ def _serve(
     )
 
 
-def _run(server: HTTPServer, data_dir: Path) -> Result:
+def _run(server: HTTPServer, data_dir: Path, *libraries: str) -> Result:
     return CliRunner().invoke(
         main,
-        ["download", "--data-dir", str(data_dir), "--zenodo-url", server.url_for("/")],
+        [
+            "download",
+            "--data-dir",
+            str(data_dir),
+            "--zenodo-url",
+            server.url_for("/"),
+            *(arg for library in libraries for arg in ("--library", library)),
+        ],
     )
 
 
@@ -136,7 +143,6 @@ def test_downloaded_mismatch_is_deleted_and_named(
         LIBRARY_RECORD_FILES,
         md5s={"20241003_otavapep_neg_ms2.mgf": "0" * 32},
     )
-    _serve(httpserver, RAW_DATA_RECORD_ID, RAW)
 
     result = _run(httpserver, tmp_path)
 
@@ -146,66 +152,86 @@ def test_downloaded_mismatch_is_deleted_and_named(
     assert not library_file.exists()
 
 
-LIBRARIES = sorted(ARCHIVE_STEMS)
-LIBRARY_KEYS = [
-    f"{date}_{name}_{mode}_{level}.{ext}"
-    for name in LIBRARIES
-    for date in [
-        "20250828" if name in {"mcediv_50k_sub", "targetmol_hts_np"} else "20241003"
-    ]
+LIBRARY_FILE_PREFIXES = {
+    "enamdisc": "20241003_enamdisc",
+    "enammol": "20241003_enammol",
+    "mcebio": "20241003_mcebio",
+    "mcediv_50k_sub": "20250828_mcediv_50k_sub",
+    "mcedrug": "20241003_mcedrug",
+    "mcescaf": "20241003_mcescaf",
+    "nihnp": "20241003_nihnp",
+    "otavapep": "20241003_otavapep",
+    "targetmol_hts_np": "20250828_targetmol_hts_np",
+}
+"""Library -> file-name prefix in the pinned library record, copied from Zenodo."""
+LIBRARY_RECORD_KEYS = [
+    f"{prefix}_{mode}_{level}.{ext}"
+    for prefix in LIBRARY_FILE_PREFIXES.values()
     for mode in ("neg", "pos")
     for level in ("ms2", "msn")
     for ext in ("mgf", "json")
-]
-ARCHIVE_KEYS = [
-    "20220601_mzml_mce_bioactive_positive.zip",
-    "20230130_mzml_mce_bioactive_negative.zip",
-    "20230404_mzml_pluskal_nih_negative.zip",
-    "20230404_mzml_pluskal_nih_positive.zip",
-    "20231123_mzml_mce_scaffold_negative.zip",
-    "20231123_mzml_mce_scaffold_positive.zip",
-    "20231124_mzml_otavapep_negative.zip",
-    "20231124_mzml_otavapep_positive.zip",
-    "mzml_20240405_pluskal_enammol_MSn_negative.zip",
-    "mzml_20240405_pluskal_enammol_MSn_positive.zip",
-    "mzml_20240408_pluskal_mcedrug_MSn_negative.zip",
-    "mzml_20240408_pluskal_mcedrug_MSn_positive.zip",
-    "mzml_20240502_pluskal_enamdisc_MSn_negative.zip",
-    "mzml_20240502_pluskal_enamdisc_MSn_positive.zip",
-    "mzml_20241113_pluskal_mcediv_20k_MSn_negative.zip",
-    "mzml_20241113_pluskal_mcediv_20k_MSn_positive.zip",
-    "mzml_20241120_pluskal_targetmolnphts_MSn_negative.zip",
-    "mzml_20241120_pluskal_targetmolnphts_MSn_positive.zip",
-]
+] + ["20250828_9libraries_only_detected_cleaned.parquet"]
+EXPECTED_ARCHIVES = {
+    "enamdisc": [
+        "mzml_20240502_pluskal_enamdisc_MSn_negative.zip",
+        "mzml_20240502_pluskal_enamdisc_MSn_positive.zip",
+    ],
+    "enammol": [
+        "mzml_20240405_pluskal_enammol_MSn_negative.zip",
+        "mzml_20240405_pluskal_enammol_MSn_positive.zip",
+    ],
+    "mcebio": [
+        "20220601_mzml_mce_bioactive_positive.zip",
+        "20230130_mzml_mce_bioactive_negative.zip",
+    ],
+    "mcediv_50k_sub": [
+        "mzml_20241113_pluskal_mcediv_20k_MSn_negative.zip",
+        "mzml_20241113_pluskal_mcediv_20k_MSn_positive.zip",
+    ],
+    "mcedrug": [
+        "mzml_20240408_pluskal_mcedrug_MSn_negative.zip",
+        "mzml_20240408_pluskal_mcedrug_MSn_positive.zip",
+    ],
+    "mcescaf": [
+        "20231123_mzml_mce_scaffold_negative.zip",
+        "20231123_mzml_mce_scaffold_positive.zip",
+    ],
+    "nihnp": [
+        "20230404_mzml_pluskal_nih_negative.zip",
+        "20230404_mzml_pluskal_nih_positive.zip",
+    ],
+    "otavapep": [
+        "20231124_mzml_otavapep_negative.zip",
+        "20231124_mzml_otavapep_positive.zip",
+    ],
+    "targetmol_hts_np": [
+        "mzml_20241120_pluskal_targetmolnphts_MSn_negative.zip",
+        "mzml_20241120_pluskal_targetmolnphts_MSn_positive.zip",
+    ],
+}
+"""Library -> its two archives in the pinned raw-data record, copied from Zenodo."""
+RAW_DATA_RECORD_KEYS = sorted(k for keys in EXPECTED_ARCHIVES.values() for k in keys)
 
 
 def _listing(keys: list[str]) -> list[RecordFile]:
     return [RecordFile(key, f"http://x/{key}", "0" * 32) for key in keys]
 
 
-@pytest.mark.parametrize("library", LIBRARIES)
-def test_every_library_maps_to_its_two_files_and_two_archives(library: str) -> None:
-    files, archives = select(
-        _listing([*LIBRARY_KEYS, "20250828_9libraries.parquet"]),
-        _listing(ARCHIVE_KEYS),
-        [library],
-    )
+def test_mapping_covers_exactly_the_record_libraries() -> None:
+    assert sorted(ARCHIVE_STEMS) == sorted(LIBRARY_FILE_PREFIXES)
 
-    assert sorted(library_name(f.key) or "" for f in files) == [library, library]
-    assert sorted(f.key.rsplit("_", 1)[1] for f in archives) == [
-        "negative.zip",
-        "positive.zip",
+
+@pytest.mark.parametrize("library", sorted(LIBRARY_FILE_PREFIXES))
+def test_library_selects_its_two_files_and_its_two_archives(library: str) -> None:
+    files = msnlib_library_files(_listing(LIBRARY_RECORD_KEYS), [library])
+    archives = raw_file_archives(_listing(RAW_DATA_RECORD_KEYS), [library])
+
+    prefix = LIBRARY_FILE_PREFIXES[library]
+    assert sorted(f.key for f in files) == [
+        f"{prefix}_neg_ms2.mgf",
+        f"{prefix}_pos_ms2.mgf",
     ]
-
-
-def test_archives_partition_across_libraries() -> None:
-    picked = [
-        f.key
-        for library in LIBRARIES
-        for f in select(_listing(LIBRARY_KEYS), _listing(ARCHIVE_KEYS), [library])[1]
-    ]
-
-    assert sorted(picked) == sorted(ARCHIVE_KEYS)
+    assert sorted(f.key for f in archives) == EXPECTED_ARCHIVES[library]
 
 
 TWO_LIBRARIES = {
@@ -223,28 +249,13 @@ TWO_ARCHIVES = {
 }
 
 
-def _run_libraries(server: HTTPServer, data_dir: Path, *names: str) -> Result:
-    args = [arg for name in names for arg in ("--library", name)]
-    return CliRunner().invoke(
-        main,
-        [
-            "download",
-            "--data-dir",
-            str(data_dir),
-            "--zenodo-url",
-            server.url_for("/"),
-            *args,
-        ],
-    )
-
-
 def test_library_limits_files_and_archives(
     httpserver: HTTPServer, tmp_path: Path
 ) -> None:
     _serve(httpserver, LIBRARY_RECORD_ID, TWO_LIBRARIES)
     _serve(httpserver, RAW_DATA_RECORD_ID, TWO_ARCHIVES)
 
-    result = _run_libraries(httpserver, tmp_path, "otavapep")
+    result = _run(httpserver, tmp_path, "otavapep")
 
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in (tmp_path / "libraries").iterdir()) == [
@@ -261,10 +272,14 @@ def test_several_libraries_combine(httpserver: HTTPServer, tmp_path: Path) -> No
     _serve(httpserver, LIBRARY_RECORD_ID, TWO_LIBRARIES)
     _serve(httpserver, RAW_DATA_RECORD_ID, TWO_ARCHIVES)
 
-    result = _run_libraries(httpserver, tmp_path, "otavapep", "nihnp")
+    result = _run(httpserver, tmp_path, "otavapep", "nihnp")
 
     assert result.exit_code == 0, result.output
-    assert len(list((tmp_path / "libraries").iterdir())) == 3  # noqa: PLR2004
+    assert sorted(p.name for p in (tmp_path / "libraries").iterdir()) == [
+        "20241003_nihnp_neg_ms2.mgf",
+        "20241003_otavapep_neg_ms2.mgf",
+        "20241003_otavapep_pos_ms2.mgf",
+    ]
     assert sorted(p.name for p in (tmp_path / "mzml").iterdir()) == [
         "20230404_mzml_pluskal_nih_negative.zip",
         "20231124_mzml_otavapep_negative.zip",
@@ -275,13 +290,11 @@ def test_several_libraries_combine(httpserver: HTTPServer, tmp_path: Path) -> No
 def test_unknown_library_fails_before_download(
     httpserver: HTTPServer, tmp_path: Path
 ) -> None:
-    _serve(httpserver, LIBRARY_RECORD_ID, TWO_LIBRARIES)
-    _serve(httpserver, RAW_DATA_RECORD_ID, TWO_ARCHIVES)
+    result = _run(httpserver, tmp_path, "otavapep", "nope")
 
-    result = _run_libraries(httpserver, tmp_path, "otavapep", "nope")
-
-    assert result.exit_code == click.ClickException.exit_code
-    assert "nope" in result.output
-    assert "mcebio, nihnp, otavapep" in result.output
-    assert _downloads(httpserver) == []
+    assert result.exit_code == click.UsageError.exit_code
+    assert "'nope' is not one of" in result.output
+    for library in LIBRARY_FILE_PREFIXES:
+        assert f"'{library}'" in result.output
+    assert httpserver.log == []
     assert not tmp_path.joinpath("libraries").exists()

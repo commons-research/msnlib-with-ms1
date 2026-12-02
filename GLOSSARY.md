@@ -11,7 +11,7 @@ One of MSnLib's 18 `*_ms2.mgf` files (one per Library and Ionization mode) in th
 _Avoid_: MS2 file, library, MGF
 
 **Library**:
-One MSnLib compound collection (e.g. otavapep, mcediv), measured in both Ionization modes.
+One MSnLib compound collection (e.g. otavapep, mcediv_50k_sub), named as in its MSnLib library files and measured in both Ionization modes.
 _Avoid_: dataset, collection
 
 **Raw file**:

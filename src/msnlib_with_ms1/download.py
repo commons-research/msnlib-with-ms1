@@ -31,7 +31,11 @@ ARCHIVE_STEMS = {
     "otavapep": "otavapep",
     "targetmol_hts_np": "targetmolnphts",
 }
-"""Library name -> the ``_<stem>_`` part naming its Raw-file archives."""
+"""Library name -> the ``_<stem>_`` part naming its Raw-file archives.
+
+The keys are every Library of the pinned library record, as named in its
+MSnLib library files; the stems cover names that differ in the raw-data record.
+"""
 
 _LIBRARY_FILE = re.compile(r"^\d{8}_(?P<library>.+)_(?:pos|neg)_ms2\.mgf$")
 
@@ -55,16 +59,6 @@ class ChecksumMismatchError(Exception):
         """Name the deleted file."""
         super().__init__(f"MD5 mismatch for {path}; the file was deleted")
         self.path = path
-
-
-class UnknownLibraryError(Exception):
-    """A requested Library is not in the pinned library record."""
-
-    def __init__(self, unknown: list[str], valid: list[str]) -> None:
-        """Name the unknown and the valid Libraries."""
-        super().__init__(
-            f"unknown Library {', '.join(unknown)}; valid Libraries: {', '.join(valid)}"
-        )
 
 
 def _record_files(zenodo_url: str, record_id: int) -> list[RecordFile]:
@@ -115,38 +109,40 @@ def _fetch(files: list[RecordFile], directory: Path) -> None:
         _verify(file, path)
 
 
-def library_name(key: str) -> str | None:
-    """Return the Library of an MSnLib MS2 library file, or None for other files."""
+def _library_name(key: str) -> str | None:
+    """Return the Library of an MSnLib library file, or None for other files."""
     match = _LIBRARY_FILE.match(key)
     return match["library"] if match else None
 
 
-def select(
-    library_files: list[RecordFile],
-    archives: list[RecordFile],
-    libraries: list[str],
-) -> tuple[list[RecordFile], list[RecordFile]]:
-    """Keep the MS2 library files and archives of libraries (all when empty)."""
-    library_files = [f for f in library_files if library_name(f.key) is not None]
+def msnlib_library_files(
+    library_record: list[RecordFile], libraries: list[str]
+) -> list[RecordFile]:
+    """Keep the MSnLib library files of libraries (of every Library when empty)."""
+    kept = []
+    for file in library_record:
+        name = _library_name(file.key)
+        if name is not None and (not libraries or name in libraries):
+            kept.append(file)
+    return kept
+
+
+def raw_file_archives(
+    raw_data_record: list[RecordFile], libraries: list[str]
+) -> list[RecordFile]:
+    """Keep the Raw-file archives of libraries (every archive when empty)."""
     if not libraries:
-        return library_files, archives
-    valid = sorted({library_name(f.key) or "" for f in library_files})
-    unknown = [name for name in libraries if name not in valid]
-    if unknown:
-        raise UnknownLibraryError(unknown, valid)
+        return raw_data_record
     stems = [f"_{ARCHIVE_STEMS[name]}_" for name in libraries]
-    return (
-        [f for f in library_files if library_name(f.key) in libraries],
-        [f for f in archives if any(stem in f.key for stem in stems)],
-    )
+    return [f for f in raw_data_record if any(stem in f.key for stem in stems)]
 
 
 def download(data_dir: Path, zenodo_url: str, libraries: list[str]) -> None:
-    """Fetch the pinned records' files of libraries (all when empty) into data_dir."""
-    library_files, archives = select(
-        _record_files(zenodo_url, LIBRARY_RECORD_ID),
-        _record_files(zenodo_url, RAW_DATA_RECORD_ID),
-        libraries,
-    )
-    _fetch(library_files, data_dir / "libraries")
-    _fetch(archives, data_dir / "mzml")
+    """Fetch the pinned records' files of libraries (all when empty) into data_dir.
+
+    libraries must be keys of ARCHIVE_STEMS.
+    """
+    library_record = _record_files(zenodo_url, LIBRARY_RECORD_ID)
+    _fetch(msnlib_library_files(library_record, libraries), data_dir / "libraries")
+    raw_data_record = _record_files(zenodo_url, RAW_DATA_RECORD_ID)
+    _fetch(raw_file_archives(raw_data_record, libraries), data_dir / "mzml")

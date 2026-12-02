@@ -39,7 +39,8 @@ def main() -> None:
     "--library",
     "libraries",
     multiple=True,
-    help="Download only this Library (e.g. otavapep); repeatable.",
+    type=click.Choice(sorted(_download.ARCHIVE_STEMS)),
+    help="Download only this Library; repeatable.",
 )
 @click.option("--zenodo-url", hidden=True)
 def download(
@@ -56,8 +57,5 @@ def download(
         )
     try:
         _download.download(data_dir, zenodo_url, list(libraries))
-    except (
-        _download.ChecksumMismatchError,
-        _download.UnknownLibraryError,
-    ) as error:
+    except _download.ChecksumMismatchError as error:
         raise click.ClickException(str(error)) from error
