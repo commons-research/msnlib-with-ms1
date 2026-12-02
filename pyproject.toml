@@ -47,3 +47,7 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 strict = true
 addopts = ["-ra"]
+
+[[tool.mypy.overrides]]
+module = ["pyteomics.*", "psims.*"]
+ignore_missing_imports = true

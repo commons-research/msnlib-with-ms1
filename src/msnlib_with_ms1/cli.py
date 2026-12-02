@@ -6,6 +6,7 @@ from pathlib import Path
 import click
 
 from msnlib_with_ms1 import download as _download
+from msnlib_with_ms1 import enrich as _enrich
 
 
 def _non_empty_path(_ctx: click.Context, _param: click.Parameter, value: str) -> Path:
@@ -59,3 +60,21 @@ def download(
         _download.download(data_dir, zenodo_url, list(libraries))
     except _download.ChecksumMismatchError as error:
         raise click.ClickException(str(error)) from error
+
+
+@main.command()
+@data_dir_option
+def enrich(data_dir: Path) -> None:
+    """Write the Enriched library files and the run report into output/."""
+    try:
+        counts = _enrich.enrich(data_dir)
+    except _enrich.EnrichError as error:
+        raise click.ClickException(str(error)) from error
+    report = {
+        "library_record_id": _download.LIBRARY_RECORD_ID,
+        "raw_data_record_id": _download.RAW_DATA_RECORD_ID,
+        "files": {name: vars(c) for name, c in counts.items()},
+    }
+    _enrich.write_atomically(
+        data_dir / "output" / _enrich.REPORT_NAME, json.dumps(report, indent=2) + "\n"
+    )
