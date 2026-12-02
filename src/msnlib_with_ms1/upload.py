@@ -42,11 +42,17 @@ def _metadata() -> dict[str, Any]:
 
 
 def _checked(response: requests.Response) -> requests.Response:
-    """Return response, or raise UploadError with Zenodo's status and message."""
+    """Return response, or raise UploadError with Zenodo's status and message.
+
+    The message is followed by Zenodo's per-field errors, if any.
+    """
     if response.ok:
         return response
     try:
-        message = response.json()["message"]
+        body = response.json()
+        message = body["message"]
+        if errors := body.get("errors"):
+            message += " " + "; ".join(f"{e['field']}: {e['message']}" for e in errors)
     except requests.JSONDecodeError, KeyError, TypeError:
         message = response.text or response.reason
     msg = f"Zenodo API error {response.status_code}: {message}"
@@ -71,11 +77,11 @@ def upload(data_dir: Path, zenodo_url: str, token: str) -> str:
             msg = f"{path} is missing; rerun enrich"
             raise UploadError(msg)
     metadata = _metadata()
-    depositions = f"{zenodo_url.rstrip('/')}/api/deposit/depositions"
+    depositions_url = f"{zenodo_url.rstrip('/')}/api/deposit/depositions"
     with requests.Session() as session:
         session.headers["Authorization"] = f"Bearer {token}"
         deposition = _checked(
-            session.post(depositions, json={}, timeout=_TIMEOUT_SECONDS)
+            session.post(depositions_url, json={}, timeout=_TIMEOUT_SECONDS)
         ).json()
         for path in paths:
             with path.open("rb") as stream:
@@ -88,7 +94,7 @@ def upload(data_dir: Path, zenodo_url: str, token: str) -> str:
                 )
         _checked(
             session.put(
-                f"{depositions}/{deposition['id']}",
+                f"{depositions_url}/{deposition['id']}",
                 json={"metadata": metadata},
                 timeout=_TIMEOUT_SECONDS,
             )

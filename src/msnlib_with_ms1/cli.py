@@ -31,6 +31,13 @@ data_dir_option = click.option(
 """The data directory every command requires; passes it as ``data_dir``."""
 
 
+def _zenodo_url(zenodo_url: str | None, *, sandbox: bool) -> str:
+    """Return the hidden --zenodo-url if given, else the --sandbox-selected URL."""
+    if zenodo_url is not None:
+        return zenodo_url
+    return _download.SANDBOX_ZENODO_URL if sandbox else _download.PRODUCTION_ZENODO_URL
+
+
 @click.group()
 def main() -> None:
     """Republish MSnLib's MS2 spectral libraries with their MS1 windows."""
@@ -55,10 +62,7 @@ def download(
     zenodo_url: str | None,
 ) -> None:
     """Fetch the MSnLib library files and the zipped Raw-file archives."""
-    if zenodo_url is None:
-        zenodo_url = (
-            _download.SANDBOX_ZENODO_URL if sandbox else _download.PRODUCTION_ZENODO_URL
-        )
+    zenodo_url = _zenodo_url(zenodo_url, sandbox=sandbox)
     try:
         _download.download(data_dir, zenodo_url, list(libraries))
     except _download.ChecksumMismatchError as error:
@@ -100,10 +104,7 @@ def upload(data_dir: Path, *, sandbox: bool, zenodo_url: str | None) -> None:
 
     The Zenodo token is read from the ZENODO_ACCESS_TOKEN environment variable.
     """
-    if zenodo_url is None:
-        zenodo_url = (
-            _download.SANDBOX_ZENODO_URL if sandbox else _download.PRODUCTION_ZENODO_URL
-        )
+    zenodo_url = _zenodo_url(zenodo_url, sandbox=sandbox)
     token = os.environ.get("ZENODO_ACCESS_TOKEN")
     if not token:
         msg = "ZENODO_ACCESS_TOKEN is not set"

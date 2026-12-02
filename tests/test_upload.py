@@ -201,16 +201,28 @@ def test_api_error_fails_with_status_and_message(
     assert "Error: Zenodo API error 403: Permission denied." in result.output
 
 
-def test_metadata_rejection_fails_with_status_and_message(
+def test_metadata_rejection_names_each_rejected_field(
     httpserver: HTTPServer, tmp_path: Path
 ) -> None:
     _write_output(tmp_path)
     httpserver.expect_request(f"{DEPOSITION}/42", method="PUT").respond_with_json(
-        {"status": 400, "message": "Validation error."}, status=400
+        {
+            "status": 400,
+            "message": "Validation error.",
+            "errors": [
+                {"field": "metadata.license", "message": "Invalid license."},
+                {"field": "metadata.title", "message": "Field may not be blank."},
+            ],
+        },
+        status=400,
     )
     _serve_deposit_api(httpserver)
 
     result = _run(httpserver, tmp_path)
 
     assert result.exit_code == 1
-    assert "Error: Zenodo API error 400: Validation error." in result.output
+    assert result.output == (
+        "Error: Zenodo API error 400: Validation error. "
+        "metadata.license: Invalid license.; "
+        "metadata.title: Field may not be blank.\n"
+    )
