@@ -94,13 +94,22 @@ def _parse_entry(lines: list[str], where: str) -> _LibrarySpectrum:
         key, sep, value = line.rstrip("\r\n").partition("=")
         if sep and key not in fields:
             fields[key] = (index, value)
-    for required in ("FEATURE_ID", "PEPMASS", "SCANS", "USI"):
+    for required in ("FEATURE_ID", "PEPMASS", "SCANS"):
         if required not in fields:
             msg = f"{where}: no {required}"
             raise EnrichError(msg)
-    raw_files = sorted(set(_USI_RAW_FILE.findall(fields["USI"][1])))
+    # 2025 MSnLib library files name the Raw file in SOURCE_SCAN_USI; their USI
+    # names the MSnLib library file itself, so it is ignored when both exist.
+    usi_key = "SOURCE_SCAN_USI" if "SOURCE_SCAN_USI" in fields else "USI"
+    if usi_key not in fields:
+        msg = f"{where}: no SOURCE_SCAN_USI or USI"
+        raise EnrichError(msg)
+    raw_files = sorted(set(_USI_RAW_FILE.findall(fields[usi_key][1])))
     if len(raw_files) != 1:
-        msg = f"{where}: USI names {len(raw_files)} Raw files {raw_files}, expected 1"
+        msg = (
+            f"{where}: {usi_key} names {len(raw_files)} Raw files {raw_files}, "
+            "expected 1"
+        )
         raise EnrichError(msg)
     pepmass = fields["PEPMASS"][1]
     try:

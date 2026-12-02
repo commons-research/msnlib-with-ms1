@@ -126,6 +126,7 @@ ENTRIES = [
 ]
 LIBRARY = "\n".join(ENTRIES)
 STEM = "20241003_otavapep_neg_ms2"
+STEM_2025 = "20250828_mcediv_50k_sub_neg_ms2"
 
 
 def _ms2(lines: str, feature_id: str, original: str) -> str:
@@ -248,5 +249,66 @@ def test_fails_on_raw_file_in_two_archives(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert (
         "Raw file 'run_a' is in both otavapep_negative.zip and other.zip"
+        in result.output
+    )
+
+
+def _entry_2025(feature_id: str, scans: str, source_scan_usi: str) -> str:
+    return (
+        "BEGIN IONS\n"
+        f"FEATURE_ID={feature_id}\n"
+        "MSLEVEL=2\n"
+        "PEPMASS=500.0\n"
+        "CHARGE=1-\n"
+        "SPECTYPE=ALL_ENERGIES\n"
+        f"SPECTRUMID=mcediv_50k_sub_neg_{feature_id}\n"
+        f"USI=mzspec:MSV000099999:{STEM_2025}:index:{feature_id}\n"
+        f"SCANS={scans}\n"
+        f"SOURCE_SCAN_USI={source_scan_usi}\n"
+        "DATASET_ID=MSV000099999\n"
+        "Num peaks=1\n"
+        "101.5 20\n"
+        "END IONS\n"
+    )
+
+
+def test_2025_schema_finds_raw_file_in_source_scan_usi(tmp_path: Path) -> None:
+    entries = [
+        _entry_2025("1", "3-4,6", f"{_usi('run_a', 3)};{_usi('run_a', 6)}"),
+        _entry_2025("1", "1", _usi("run_a", 1)),
+    ]
+    _setup(tmp_path, "\n".join(entries), f"{STEM_2025}.mgf")
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    expected = "\n".join(
+        [
+            _ms1(
+                f"{STEM_2025}:1",
+                "500.0",
+                "60.0",
+                5,
+                "450.0 3.0\n500.0 300.0\n550.0 2.0\n",
+            ),
+            _ms2(entries[0], f"{STEM_2025}:1", "1"),
+            _ms2(entries[1], f"{STEM_2025}:2", "1"),
+        ]
+    )
+    output = tmp_path / "output" / f"{STEM_2025}_with_ms1.mgf"
+    assert output.read_text() == expected + "\n"
+
+
+def test_2025_schema_fails_on_source_scan_usi_naming_two_raw_files(
+    tmp_path: Path,
+) -> None:
+    usi = f"{_usi('run_a', 3)};{_usi('run_b', 3)}"
+    _setup(tmp_path, _entry_2025("1", "3", usi), f"{STEM_2025}.mgf")
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 1
+    assert (
+        f"{STEM_2025}.mgf Library spectrum 1: SOURCE_SCAN_USI names 2 Raw files"
         in result.output
     )
