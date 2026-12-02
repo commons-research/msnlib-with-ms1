@@ -47,7 +47,8 @@ files = ["src", "tests"]
 [tool.pytest]
 testpaths = ["tests"]
 strict = true
-addopts = ["-ra"]
+addopts = ["-ra", "-m", "not network"]
+markers = ["network: downloads real Zenodo records; run with -m network"]
 
 [[tool.mypy.overrides]]
 module = ["pyteomics.*", "psims.*"]
