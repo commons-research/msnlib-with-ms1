@@ -5,6 +5,7 @@ import io
 import zipfile
 from typing import TYPE_CHECKING
 
+import click
 from click.testing import CliRunner, Result
 
 from msnlib_with_ms1.cli import main
@@ -15,7 +16,7 @@ if TYPE_CHECKING:
 
     from pytest_httpserver import HTTPServer
 
-LIBRARY = {
+LIBRARY_RECORD_FILES = {
     "20241003_otavapep_neg_ms2.mgf": b"BEGIN IONS\nEND IONS\n",
     "20241003_otavapep_neg_msn.mgf": b"not wanted",
 }
@@ -60,10 +61,10 @@ def _downloads(server: HTTPServer) -> list[str]:
     return [r.path for r, _ in server.log if r.path.startswith("/files/")]
 
 
-def test_downloads_ms2_libraries_and_zipped_archives(
+def test_downloads_msnlib_library_files_and_raw_file_archives(
     httpserver: HTTPServer, tmp_path: Path
 ) -> None:
-    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY)
+    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY_RECORD_FILES)
     _serve(httpserver, RAW_DATA_RECORD_ID, RAW)
 
     result = _run(httpserver, tmp_path)
@@ -78,8 +79,18 @@ def test_downloads_ms2_libraries_and_zipped_archives(
     ]
 
 
+def test_shows_download_progress(httpserver: HTTPServer, tmp_path: Path) -> None:
+    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY_RECORD_FILES)
+    _serve(httpserver, RAW_DATA_RECORD_ID, RAW)
+
+    result = _run(httpserver, tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert "Downloading to" in result.stderr
+
+
 def test_skips_valid_file_on_disk(httpserver: HTTPServer, tmp_path: Path) -> None:
-    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY)
+    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY_RECORD_FILES)
     _serve(httpserver, RAW_DATA_RECORD_ID, RAW)
     (tmp_path / "mzml").mkdir()
     (tmp_path / "mzml" / "otavapep_neg.zip").write_bytes(RAW["otavapep_neg.zip"])
@@ -95,7 +106,7 @@ def test_skips_valid_file_on_disk(httpserver: HTTPServer, tmp_path: Path) -> Non
 def test_corrupt_file_on_disk_is_deleted_and_named(
     httpserver: HTTPServer, tmp_path: Path
 ) -> None:
-    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY)
+    _serve(httpserver, LIBRARY_RECORD_ID, LIBRARY_RECORD_FILES)
     _serve(httpserver, RAW_DATA_RECORD_ID, RAW)
     corrupt = tmp_path / "mzml" / "otavapep_neg.zip"
     corrupt.parent.mkdir()
@@ -103,7 +114,7 @@ def test_corrupt_file_on_disk_is_deleted_and_named(
 
     result = _run(httpserver, tmp_path)
 
-    assert result.exit_code != 0
+    assert result.exit_code == click.ClickException.exit_code
     assert str(corrupt) in result.output
     assert not corrupt.exists()
 
@@ -114,13 +125,13 @@ def test_downloaded_mismatch_is_deleted_and_named(
     _serve(
         httpserver,
         LIBRARY_RECORD_ID,
-        LIBRARY,
+        LIBRARY_RECORD_FILES,
         md5s={"20241003_otavapep_neg_ms2.mgf": "0" * 32},
     )
 
     result = _run(httpserver, tmp_path)
 
-    library = tmp_path / "libraries" / "20241003_otavapep_neg_ms2.mgf"
-    assert result.exit_code != 0
-    assert str(library) in result.output
-    assert not library.exists()
+    library_file = tmp_path / "libraries" / "20241003_otavapep_neg_ms2.mgf"
+    assert result.exit_code == click.ClickException.exit_code
+    assert str(library_file) in result.output
+    assert not library_file.exists()

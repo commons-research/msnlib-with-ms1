@@ -41,7 +41,7 @@ class ChecksumMismatchError(Exception):
         self.path = path
 
 
-def record_files(zenodo_url: str, record_id: int) -> list[RecordFile]:
+def _record_files(zenodo_url: str, record_id: int) -> list[RecordFile]:
     """List the files of a Zenodo record with their download URLs and MD5s."""
     response = requests.get(
         f"{zenodo_url.rstrip('/')}/api/records/{record_id}", timeout=_TIMEOUT_SECONDS
@@ -65,34 +65,36 @@ def _md5(path: Path) -> str:
     return digest.hexdigest()
 
 
-def fetch(files: list[RecordFile], directory: Path) -> None:
+def _verify(file: RecordFile, path: Path) -> None:
+    if _md5(path) != file.md5:
+        path.unlink()
+        raise ChecksumMismatchError(path)
+
+
+def _fetch(files: list[RecordFile], directory: Path) -> None:
     """Download files into directory, skip valid ones on disk, verify every MD5."""
     directory.mkdir(parents=True, exist_ok=True)
-    paths = [directory / file.key for file in files]
-    for path, file in zip(paths, files, strict=True):
-        if path.exists() and _md5(path) != file.md5:
-            path.unlink()
-            raise ChecksumMismatchError(path)
-    missing = [(f, p) for f, p in zip(files, paths, strict=True) if not p.exists()]
+    targets = [(file, directory / file.key) for file in files]
+    on_disk = [(file, path) for file, path in targets if path.exists()]
+    for file, path in on_disk:
+        _verify(file, path)
+    missing = [(file, path) for file, path in targets if not path.exists()]
     if missing:
         BaseDownloader(
             process_number=1,
             auto_extract=False,
             target_directory=str(directory),
-            verbose=0,
-        ).download([f.url for f, _ in missing], [str(p) for _, p in missing])
+        ).download([file.url for file, _ in missing], [str(p) for _, p in missing])
     for file, path in missing:
-        if _md5(path) != file.md5:
-            path.unlink()
-            raise ChecksumMismatchError(path)
+        _verify(file, path)
 
 
 def download(data_dir: Path, zenodo_url: str) -> None:
-    """Fetch the MSnLib library files and the zipped Raw-file archives."""
+    """Fetch the pinned library and raw-data records from zenodo_url into data_dir."""
     library_files = [
         f
-        for f in record_files(zenodo_url, LIBRARY_RECORD_ID)
+        for f in _record_files(zenodo_url, LIBRARY_RECORD_ID)
         if f.key.endswith("_ms2.mgf")
     ]
-    fetch(library_files, data_dir / "libraries")
-    fetch(record_files(zenodo_url, RAW_DATA_RECORD_ID), data_dir / "mzml")
+    _fetch(library_files, data_dir / "libraries")
+    _fetch(_record_files(zenodo_url, RAW_DATA_RECORD_ID), data_dir / "mzml")
