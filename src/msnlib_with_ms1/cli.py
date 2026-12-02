@@ -2,12 +2,14 @@
 """The ``msnlib-with-ms1`` command line interface."""
 
 import json
+import os
 from pathlib import Path
 
 import click
 
 from msnlib_with_ms1 import download as _download
 from msnlib_with_ms1 import enrich as _enrich
+from msnlib_with_ms1 import upload as _upload
 
 
 def _non_empty_path(_ctx: click.Context, _param: click.Parameter, value: str) -> Path:
@@ -87,3 +89,27 @@ def enrich(data_dir: Path, jobs: int) -> None:
     _enrich.write_atomically(
         data_dir / "output" / _enrich.REPORT_NAME, json.dumps(report, indent=2) + "\n"
     )
+
+
+@main.command()
+@data_dir_option
+@click.option("--sandbox", is_flag=True, help="Upload to sandbox.zenodo.org instead.")
+@click.option("--zenodo-url", hidden=True)
+def upload(data_dir: Path, *, sandbox: bool, zenodo_url: str | None) -> None:
+    """Create a draft Zenodo deposition of output/; never publish it.
+
+    The Zenodo token is read from the ZENODO_ACCESS_TOKEN environment variable.
+    """
+    if zenodo_url is None:
+        zenodo_url = (
+            _download.SANDBOX_ZENODO_URL if sandbox else _download.PRODUCTION_ZENODO_URL
+        )
+    token = os.environ.get("ZENODO_ACCESS_TOKEN")
+    if not token:
+        msg = "ZENODO_ACCESS_TOKEN is not set"
+        raise click.ClickException(msg)
+    try:
+        url = _upload.upload(data_dir, zenodo_url, token)
+    except _upload.UploadError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo(url)
