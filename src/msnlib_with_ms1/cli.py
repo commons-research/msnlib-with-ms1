@@ -35,14 +35,29 @@ def main() -> None:
 @main.command()
 @data_dir_option
 @click.option("--sandbox", is_flag=True, help="Fetch from sandbox.zenodo.org instead.")
+@click.option(
+    "--library",
+    "libraries",
+    multiple=True,
+    help="Download only this Library (e.g. otavapep); repeatable.",
+)
 @click.option("--zenodo-url", hidden=True)
-def download(data_dir: Path, *, sandbox: bool, zenodo_url: str | None) -> None:
+def download(
+    data_dir: Path,
+    *,
+    sandbox: bool,
+    libraries: tuple[str, ...],
+    zenodo_url: str | None,
+) -> None:
     """Fetch the MSnLib library files and the zipped Raw-file archives."""
     if zenodo_url is None:
         zenodo_url = (
             _download.SANDBOX_ZENODO_URL if sandbox else _download.PRODUCTION_ZENODO_URL
         )
     try:
-        _download.download(data_dir, zenodo_url)
-    except _download.ChecksumMismatchError as error:
+        _download.download(data_dir, zenodo_url, list(libraries))
+    except (
+        _download.ChecksumMismatchError,
+        _download.UnknownLibraryError,
+    ) as error:
         raise click.ClickException(str(error)) from error

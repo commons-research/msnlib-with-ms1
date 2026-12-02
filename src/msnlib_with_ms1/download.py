@@ -2,6 +2,7 @@
 """Fetch the pinned MSnLib Zenodo records and verify them against Zenodo's MD5s."""
 
 import hashlib
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -18,6 +19,21 @@ LIBRARY_RECORD_ID = 21105617
 """The pinned MSnLib library record holding the MSnLib library files."""
 RAW_DATA_RECORD_ID = 15683784
 """The pinned MSnLib raw-data record holding the Raw-file zip archives."""
+
+ARCHIVE_STEMS = {
+    "enamdisc": "enamdisc",
+    "enammol": "enammol",
+    "mcebio": "mce_bioactive",
+    "mcediv_50k_sub": "mcediv_20k",
+    "mcedrug": "mcedrug",
+    "mcescaf": "mce_scaffold",
+    "nihnp": "nih",
+    "otavapep": "otavapep",
+    "targetmol_hts_np": "targetmolnphts",
+}
+"""Library name -> the ``_<stem>_`` part naming its Raw-file archives."""
+
+_LIBRARY_FILE = re.compile(r"^\d{8}_(?P<library>.+)_(?:pos|neg)_ms2\.mgf$")
 
 _TIMEOUT_SECONDS = 60
 _HASH_BLOCK_SIZE = 1 << 20
@@ -39,6 +55,16 @@ class ChecksumMismatchError(Exception):
         """Name the deleted file."""
         super().__init__(f"MD5 mismatch for {path}; the file was deleted")
         self.path = path
+
+
+class UnknownLibraryError(Exception):
+    """A requested Library is not in the pinned library record."""
+
+    def __init__(self, unknown: list[str], valid: list[str]) -> None:
+        """Name the unknown and the valid Libraries."""
+        super().__init__(
+            f"unknown Library {', '.join(unknown)}; valid Libraries: {', '.join(valid)}"
+        )
 
 
 def _record_files(zenodo_url: str, record_id: int) -> list[RecordFile]:
@@ -89,12 +115,38 @@ def _fetch(files: list[RecordFile], directory: Path) -> None:
         _verify(file, path)
 
 
-def download(data_dir: Path, zenodo_url: str) -> None:
-    """Fetch the pinned library and raw-data records from zenodo_url into data_dir."""
-    library_files = [
-        f
-        for f in _record_files(zenodo_url, LIBRARY_RECORD_ID)
-        if f.key.endswith("_ms2.mgf")
-    ]
+def library_name(key: str) -> str | None:
+    """Return the Library of an MSnLib MS2 library file, or None for other files."""
+    match = _LIBRARY_FILE.match(key)
+    return match["library"] if match else None
+
+
+def select(
+    library_files: list[RecordFile],
+    archives: list[RecordFile],
+    libraries: list[str],
+) -> tuple[list[RecordFile], list[RecordFile]]:
+    """Keep the MS2 library files and archives of libraries (all when empty)."""
+    library_files = [f for f in library_files if library_name(f.key) is not None]
+    if not libraries:
+        return library_files, archives
+    valid = sorted({library_name(f.key) or "" for f in library_files})
+    unknown = [name for name in libraries if name not in valid]
+    if unknown:
+        raise UnknownLibraryError(unknown, valid)
+    stems = [f"_{ARCHIVE_STEMS[name]}_" for name in libraries]
+    return (
+        [f for f in library_files if library_name(f.key) in libraries],
+        [f for f in archives if any(stem in f.key for stem in stems)],
+    )
+
+
+def download(data_dir: Path, zenodo_url: str, libraries: list[str]) -> None:
+    """Fetch the pinned records' files of libraries (all when empty) into data_dir."""
+    library_files, archives = select(
+        _record_files(zenodo_url, LIBRARY_RECORD_ID),
+        _record_files(zenodo_url, RAW_DATA_RECORD_ID),
+        libraries,
+    )
     _fetch(library_files, data_dir / "libraries")
-    _fetch(_record_files(zenodo_url, RAW_DATA_RECORD_ID), data_dir / "mzml")
+    _fetch(archives, data_dir / "mzml")
