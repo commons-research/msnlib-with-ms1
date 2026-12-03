@@ -163,6 +163,42 @@ def test_missing_token_fails_before_any_request(
     assert httpserver.log == []
 
 
+def test_sandbox_needs_the_sandbox_token(
+    httpserver: HTTPServer, tmp_path: Path
+) -> None:
+    _write_output(tmp_path)
+
+    result = _run(
+        httpserver,
+        tmp_path,
+        env={"ZENODO_ACCESS_TOKEN": TOKEN, "ZENODO_ACCESS_TOKEN_SANDBOX": None},
+        extra_args=("--sandbox",),
+    )
+
+    assert result.exit_code == 1
+    assert "ZENODO_ACCESS_TOKEN_SANDBOX is not set" in result.output
+    assert httpserver.log == []
+
+
+def test_sandbox_sends_the_sandbox_token(
+    httpserver: HTTPServer, tmp_path: Path
+) -> None:
+    _write_output(tmp_path)
+    _serve_deposit_api(httpserver)
+
+    result = _run(
+        httpserver,
+        tmp_path,
+        env={"ZENODO_ACCESS_TOKEN": "production", "ZENODO_ACCESS_TOKEN_SANDBOX": TOKEN},
+        extra_args=("--sandbox",),
+    )
+
+    assert result.exit_code == 0, result.output
+    assert {r.headers["Authorization"] for r, _ in httpserver.log} == {
+        f"Bearer {TOKEN}"
+    }
+
+
 def test_missing_run_report_fails_before_any_request(
     httpserver: HTTPServer, tmp_path: Path
 ) -> None:

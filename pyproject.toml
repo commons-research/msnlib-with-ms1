@@ -15,6 +15,7 @@ dependencies = [
     "psims>=1.4.0,<1.5",
     "pynumpress>=0.1.5",
     "pyteomics>=5.0.2",
+    "python-dotenv>=1.2.4",
     "requests>=2.34.2",
 ]
 
