@@ -60,7 +60,10 @@ def _serve_deposit_api(server: HTTPServer) -> None:
 
 
 def _run(
-    server: HTTPServer, data_dir: Path, env: dict[str, str | None] | None = None
+    server: HTTPServer,
+    data_dir: Path,
+    env: dict[str, str | None] | None = None,
+    extra_args: tuple[str, ...] = (),
 ) -> Result:
     return CliRunner().invoke(
         main,
@@ -70,6 +73,7 @@ def _run(
             str(data_dir),
             "--zenodo-url",
             server.url_for("/"),
+            *extra_args,
         ],
         env={"ZENODO_ACCESS_TOKEN": TOKEN} if env is None else env,
     )

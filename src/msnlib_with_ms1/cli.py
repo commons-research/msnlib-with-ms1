@@ -6,10 +6,14 @@ import os
 from pathlib import Path
 
 import click
+from dotenv import find_dotenv, load_dotenv
 
 from msnlib_with_ms1 import download as _download
 from msnlib_with_ms1 import enrich as _enrich
 from msnlib_with_ms1 import upload as _upload
+
+load_dotenv(find_dotenv(usecwd=True))
+"""Fill unset environment variables from the nearest ``.env`` above the cwd."""
 
 
 def _non_empty_path(_ctx: click.Context, _param: click.Parameter, value: str) -> Path:
@@ -102,12 +106,14 @@ def enrich(data_dir: Path, jobs: int) -> None:
 def upload(data_dir: Path, *, sandbox: bool, zenodo_url: str | None) -> None:
     """Create a draft Zenodo deposition of output/; never publish it.
 
-    The Zenodo token is read from the ZENODO_ACCESS_TOKEN environment variable.
+    The Zenodo token is read from the ZENODO_ACCESS_TOKEN environment variable,
+    or ZENODO_ACCESS_TOKEN_SANDBOX with --sandbox; a .env file may set either.
     """
     zenodo_url = _zenodo_url(zenodo_url, sandbox=sandbox)
-    token = os.environ.get("ZENODO_ACCESS_TOKEN")
+    token_var = "ZENODO_ACCESS_TOKEN_SANDBOX" if sandbox else "ZENODO_ACCESS_TOKEN"
+    token = os.environ.get(token_var)
     if not token:
-        msg = "ZENODO_ACCESS_TOKEN is not set"
+        msg = f"{token_var} is not set"
         raise click.ClickException(msg)
     try:
         url = _upload.upload(data_dir, zenodo_url, token)

@@ -62,7 +62,9 @@ ZENODO_ACCESS_TOKEN=… msnlib-with-ms1 upload
 ```
 
 - `ZENODO_ACCESS_TOKEN` (required): a Zenodo personal access token with the `deposit:write` scope.
-- `--sandbox`: upload to `sandbox.zenodo.org` instead (needs a sandbox token).
+- `--sandbox`: upload to `sandbox.zenodo.org` instead, using `ZENODO_ACCESS_TOKEN_SANDBOX` (a sandbox token).
+
+Either token may also be set in a `.env` file in the working directory or a parent; real environment variables take precedence.
 
 ## Development
 
