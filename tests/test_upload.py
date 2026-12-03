@@ -122,6 +122,7 @@ def test_sets_checked_in_metadata_and_never_publishes(
     metadata = _metadata(httpserver)
     assert metadata["upload_type"] == "dataset"
     assert metadata["license"] == "cc-by-4.0"
+    assert metadata["version"] == "v1"
     assert metadata["creators"] == [
         {"name": "Visani, Marco", "affiliation": "University of Fribourg"}
     ]
@@ -142,6 +143,12 @@ def test_sets_checked_in_metadata_and_never_publishes(
             "identifier": "10.1038/s41592-025-02813-0",
             "relation": "cites",
             "scheme": "doi",
+        },
+        {
+            "identifier": "https://github.com/commons-research/msnlib-with-ms1",
+            "relation": "isCompiledBy",
+            "resource_type": "software",
+            "scheme": "url",
         },
     ]
     assert [r.path for r, _ in httpserver.log if "publish" in r.path] == []

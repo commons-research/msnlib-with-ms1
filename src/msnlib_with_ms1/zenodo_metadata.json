@@ -1,6 +1,6 @@
 {
   "title": "MSnLib MS2 spectral libraries with MS1 windows",
-  "description": "<p>MSnLib's MS2 spectral libraries (the <code>*_ms2.mgf</code> files) with each Library spectrum preceded by the MS1 window of its Matched MS1 scan, so that SIRIUS can read every Feature with both its MS1 and MS2.</p><p>Each Enriched library file mirrors one MSnLib library file: its Library spectra in the same order, each MS2 entry copied verbatim except that <code>FEATURE_ID</code> is reassigned to <code>&lt;MSnLib library file stem&gt;:&lt;1-based position&gt;</code> and MSnLib's original value is kept as <code>MSNLIB_FEATURE_ID</code>. The Matched MS1 scan is, of the MS1 scans immediately preceding the Library spectrum's scans, the one in which its precursor (within 10 ppm) is most intense; the MS1 window holds its peaks within &plusmn;50 Da of the precursor m/z. Library spectra without a Matched MS1 scan are kept MS2-only. <code>run_report.json</code> lists, per file, the counts of Library spectra with and without an MS1 window, and the source MSnLib Zenodo records.</p><p>Derived from MSnLib (Brungs et al., Nature Methods 2025), licensed CC-BY-4.0.</p>",
+  "description": "<p>MSnLib's MS2 spectral libraries (the <code>*_ms2.mgf</code> files) with each Library spectrum preceded by the MS1 window of its Matched MS1 scan, so that SIRIUS can read every Feature with both its MS1 and MS2.</p><p>Each Enriched library file mirrors one MSnLib library file: its Library spectra in the same order, each MS2 entry copied verbatim except that <code>FEATURE_ID</code> is reassigned to <code>&lt;MSnLib library file stem&gt;:&lt;1-based position&gt;</code> and MSnLib's original value is kept as <code>MSNLIB_FEATURE_ID</code>. The Matched MS1 scan is, of the MS1 scans immediately preceding the Library spectrum's scans, the one in which its precursor (within 10 ppm) is most intense; the MS1 window holds its peaks within &plusmn;50 Da of the precursor m/z. Library spectra without a Matched MS1 scan are kept MS2-only. <code>run_report.json</code> lists, per file, the counts of Library spectra with and without an MS1 window, and the source MSnLib Zenodo records.</p><p>To reproduce this dataset, see <a href=\"https://github.com/commons-research/msnlib-with-ms1\">msnlib-with-ms1</a> (<code>msnlib-with-ms1 download</code>, then <code>enrich</code>).</p><p>Derived from MSnLib (Brungs et al., Nature Methods 2025): version 8 of its <a href=\"https://doi.org/10.5281/zenodo.21105617\">library record</a> and version 5 of its <a href=\"https://doi.org/10.5281/zenodo.15683784\">raw-data record</a>, licensed CC-BY-4.0.</p>",
   "creators": [
     {
       "name": "Visani, Marco",
@@ -8,5 +8,6 @@
     }
   ],
   "upload_type": "dataset",
+  "version": "v1",
   "license": "cc-by-4.0"
 }

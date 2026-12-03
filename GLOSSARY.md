@@ -22,6 +22,10 @@ _Avoid_: mzML file, run, acquisition
 Positive or negative electrospray polarity of a Raw file and of the spectra measured in it.
 _Avoid_: polarity, ion mode
 
+**MSnLib version**:
+The position, counting from 1, of a pinned MSnLib Zenodo record in that record's version history, as Zenodo shows it ("Version N"). The library record and the raw-data record each have their own.
+_Avoid_: MSnLib release
+
 ### Spectra
 
 **Library spectrum**:

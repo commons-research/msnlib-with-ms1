@@ -16,6 +16,9 @@ if TYPE_CHECKING:
 MSNLIB_PAPER_DOI = "10.1038/s41592-025-02813-0"
 """The MSnLib paper, cited by the deposition."""
 
+REPOSITORY_URL = "https://github.com/commons-research/msnlib-with-ms1"
+"""This repository, which compiles the deposition."""
+
 _TIMEOUT_SECONDS = 60
 
 
@@ -37,6 +40,12 @@ def _metadata() -> dict[str, Any]:
             for record_id in (LIBRARY_RECORD_ID, RAW_DATA_RECORD_ID)
         ),
         {"identifier": MSNLIB_PAPER_DOI, "relation": "cites", "scheme": "doi"},
+        {
+            "identifier": REPOSITORY_URL,
+            "relation": "isCompiledBy",
+            "resource_type": "software",
+            "scheme": "url",
+        },
     ]
     return metadata
 
